@@ -1,0 +1,55 @@
+services:
+  client:
+    image: curlimages/curl:latest
+    entrypoint: ["sleep", "infinity"]
+    networks: [frontal]
+
+  proxy:
+    image: nginx:alpine
+    volumes: ["./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["8080:8080"]          # unico puerto publicado
+    networks: [frontal, aplicacion]
+    depends_on: [backend, files]
+
+  backend:
+    build: ./backend
+    environment:
+      APP_KEY: ${APP_KEY:?}
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: laboratorio
+      DB_USERNAME: laboratorio
+      DB_PASSWORD: ${DB_PASSWORD:?}
+    networks: [aplicacion, datos]
+    depends_on:
+      db: {condition: service_healthy}
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: laboratorio
+      POSTGRES_USER: laboratorio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["datos_db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laboratorio -d laboratorio"]
+      interval: 3s
+      retries: 20
+    networks: [datos]             # sin "ports": no se publica
+
+  files:
+    image: nginx:alpine
+    volumes: ["./files:/usr/share/nginx/html:ro"]
+    networks: [aplicacion]
+
+networks:
+  frontal:
+  aplicacion:
+  datos:
+    internal: true
+
+volumes:
+  datos_db:
